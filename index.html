@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Irrigation Repairs — May 2026 Service Map</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+<style>
+  :root {
+    --bg: #0f1419; --panel: #1a1f2e; --text: #e6e9ef; --muted: #8b94a6;
+    --accent: #5eb4ff; --border: #2a3142; --good: #6dd47e;
+  }
+  html, body { margin: 0; padding: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: -apple-system, Segoe UI, sans-serif; }
+  #app { display: grid; grid-template-columns: 340px 1fr 320px; height: 100vh; }
+  aside { background: var(--panel); overflow-y: auto; }
+  #sidebar { border-right: 1px solid var(--border); }
+  #summary { border-left: 1px solid var(--border); }
+  header { padding: 14px; border-bottom: 1px solid var(--border); position: sticky; top: 0;
+    background: var(--panel); z-index: 10; }
+  header h1 { margin: 0 0 4px; font-size: 15px; }
+  header .sub { color: var(--muted); font-size: 12px; }
+  header .stats { margin-top: 8px; display: flex; gap: 12px; font-size: 12px; }
+  header .stats b { color: var(--accent); }
+  header input { width: 100%; box-sizing: border-box; margin-top: 8px; padding: 6px 8px;
+    background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 4px; }
+  .item { padding: 10px 14px; border-bottom: 1px solid var(--border); cursor: pointer; }
+  .item:hover { background: #232938; }
+  .item .num { display: inline-block; width: 22px; height: 22px; line-height: 22px; text-align: center;
+    color: #001; border-radius: 50%; font-weight: bold; font-size: 11px; margin-right: 8px; }
+  .item .addr { font-weight: 600; font-size: 13px; }
+  .item .work { color: var(--muted); font-size: 12px; margin: 4px 0 0 30px; }
+  .item .cost { float: right; color: var(--good); font-size: 12px; font-weight: 600; }
+  #map { width: 100%; height: 100%; }
+  .leaflet-popup-content { font-size: 13px; max-width: 280px; }
+  .leaflet-popup-content h3 { margin: 0 0 4px; font-size: 14px; }
+  .leaflet-popup-content ul { margin: 6px 0 0; padding-left: 18px; }
+  .leaflet-popup-content .cost { color: #2a7a3a; font-weight: 600; margin-top: 6px; }
+  .num-icon { color: #001; border: 2px solid #fff; border-radius: 50%;
+    width: 26px !important; height: 26px !important; text-align: center; line-height: 22px;
+    font-weight: bold; font-size: 12px; box-shadow: 0 1px 4px rgba(0,0,0,.5); }
+
+  /* Right summary panel */
+  #summary section { padding: 12px 14px; border-bottom: 1px solid var(--border); }
+  #summary h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase;
+    letter-spacing: .5px; color: var(--muted); }
+  .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .kpi { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; }
+  .kpi .v { font-size: 20px; font-weight: 700; color: var(--accent); }
+  .kpi .v.green { color: var(--good); }
+  .kpi .l { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .legend { list-style: none; margin: 0; padding: 0; font-size: 12px; }
+  .legend li { display: grid; grid-template-columns: 18px 1fr auto auto; gap: 8px;
+    align-items: center; padding: 4px 0; cursor: pointer; }
+  .legend li.muted { opacity: .35; }
+  .legend .dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #fff;
+    box-shadow: 0 0 0 1px rgba(0,0,0,.3); }
+  .legend .lab { color: var(--text); }
+  .legend .ct { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .legend .cs { color: var(--good); font-variant-numeric: tabular-nums; min-width: 60px; text-align: right; }
+  .items-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .items-table td { padding: 4px 4px; border-bottom: 1px solid var(--border); }
+  .items-table td.r { text-align: right; font-variant-numeric: tabular-nums; color: var(--good); }
+  .items-table td.q { text-align: right; color: var(--muted); width: 36px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="sidebar">
+    <header>
+      <h1>Irrigation Repairs — May 2026</h1>
+      <div class="sub">Service map · 84 sites</div>
+      <div class="stats">
+        <span><b id="cnt">0</b> sites shown</span>
+        <span>Subtotal <b id="ttl">$0</b></span>
+      </div>
+      <input id="filter" placeholder="Filter address or work…" />
+    </header>
+    <div id="list"></div>
+  </aside>
+
+  <div id="map"></div>
+
+  <aside id="summary">
+    <section>
+      <h2>Overview</h2>
+      <div class="kpis">
+        <div class="kpi"><div class="v">84</div><div class="l">Service sites</div></div>
+        <div class="kpi"><div class="v green">$10,637</div><div class="l">Subtotal (pre-tax)</div></div>
+        <div class="kpi"><div class="v">$11,515</div><div class="l">With 8.25% tax</div></div>
+        <div class="kpi"><div class="v">$127</div><div class="l">Avg per site</div></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Work by category · click to filter</h2>
+      <ul id="legend" class="legend"></ul>
+    </section>
+
+    <section>
+      <h2>Top line items by cost</h2>
+      <table class="items-table" id="items"></table>
+    </section>
+  </aside>
+</div>
+
+<script>
+const data = [{"n": 1, "lat": 29.548092011337, "lon": -95.664484101302, "address": "8302 Twining Trail Ln", "unik": "Unik#107- 8302 Twining Trail Ln.", "brief": "9V battery", "cost": 21.35, "cat": "battery", "cats": ["battery"], "items_html": "<li>Replace 9V Industrial Battery (qty 1) \u2014 $21.35</li>"}, {"n": 2, "lat": 29.556418864165, "lon": -95.687151092723, "address": "1706 Teal Brook ln", "unik": "Unik- 1706 Teal Brook ln", "brief": "main line repair", "cost": 394.04, "cat": "mainline", "cats": ["mainline"], "items_html": "<li>1&quot; -1 1/4&quot; Main Line Repair - Standard (qty 1) \u2014 $394.04</li>"}, {"n": 3, "lat": 29.55682581153, "lon": -95.664837027169, "address": "1702 Bumelia Ct", "unik": "Unik at 1702 Bumelia Ct.", "brief": "9V battery, lateral line repair", "cost": 237.29, "cat": "lateral", "cats": ["battery", "lateral"], "items_html": "<li>Replace 9V Industrial Battery (qty 1) \u2014 $21.35</li><li>Lateral Line Repair - Standard (qty 1) \u2014 $215.94</li>"}, {"n": 4, "lat": 29.554838950376, "lon": -95.689680183714, "address": "1531 Alderwood Dr", "unik": "Unik- 1531 Alderwood Dr", "brief": "Hunter node controller", "cost": 368.49, "cat": "controller", "cats": ["controller"], "items_html": "<li>Replace - 1-STAT HUNTER NODE BATTERY OPERATED CONTROLLER (qty 1) \u2014 $368.49</li>"}, {"n": 5, "lat": 29.554057841004, "lon": -95.690955105276, "address": "1514 Honeysuckle", "unik": "Unik at 1514 Honeysuckle", "brief": "6\" sprayhead", "cost": 55.11, "cat": "sprayhead", "cats": ["sprayhead"], "items_html": "<li>Replace 6 Inch Sprayhead (qty 1) \u2014 $55.11</li>"}, {"n": 6, "lat": 29.552033136155, "lon": -95.690808595202, "address": "1302 Indian trail Dr", "unik": "Unik- 1302 Indian trail Dr.", "brief": "main line repair", "cost": 394.04, "cat": "mainline", "cats": ["mainline"], "items_html": "<li>1&quot; -1 1/4&quot; Main Line Repair - Standard (qty 1) \u2014 $394.04</li>"}, {"n": 7, "lat": 29.551448513887, "lon": -95.689379245517, "address": "6902 Hearthside Dr", "unik": "Unik#262- 6902 Hearthside Dr.", "brief": "backflow kit", "cost": 235.71, "cat": "backflow", "cats": ["backflow"], "items_html": "<li>Zurn Wilkins RK1-375 1&quot; Complete Kit (backflow kit) (qty 1) \u2014 $235.71</li>"}, {"n": 8, "lat": 29.549876858746, "lon": -95.667300949485, "address": "1627 Hill Spring Dr", "unik": "Unik#80- 1627 Hill Spring Dr.", "brief": "4\" sprayhead", "cost": 42.82, "cat": "sprayhead", "cats": ["sprayhead"], "items_html": "<li>Replace 4 Inch Sprayhead (qty 1) \u2014 $42.82</li>"}, {"n": 9, "lat": 29.550024682125, "lon": -95.66001303572, "address": "8010 Highland Forest Dr", "unik": "Unik- 8010 Highland Forest Dr.", "brief": "Hunter node controller", "cost": 368.49, "cat": "controller", "cats": ["controller"], "items_html": "<li>Replace 1-STAT Hunter node battery-operated controller (qty 1) \u2014 $368.49</li>"}, {"n": 10, "lat": 29.549876325175, "lon": -95.659039288345, "address": "8130 Highland Forest Dr", "unik": "Unik#113- 8130 Highland Forest Dr.", "brief": "nozzle, PVB bonnet/poppet kit", "cost": 155.68, "cat": "backflow", "cats": ["backflow", "nozzle"], "items_html": "<li>Replace Spray Nozzle(s) (qty 1) \u2014 $12.82</li><li>Febco PVB Bonnet/Poppet Kit 1/2 in. - 3/4 in (qty 1) \u2014 $142.86</li>"}, {"n": 11, "lat": 29.558196066838, "lon": -95.666402596745, "address": "8711 River Wind Dr", "unik": "Unik#166- 8711 River Wind Dr.", "brief": "4\" sprayhead", "cost": 42.82, "cat": "sprayhead", "cats": ["sprayhead"], "items_html": "<li>Replace 4 Inch Sprayhead (qty 1) \u2014 $42.82</li>"}, {"n": 12, "lat": 29.548767679804, "lon": -95.659054840747, "address": "8547 Evening Light Dr", "unik": "Unik#109- 8547 Evening Light Dr.", "brief": "9V battery", "cost": 21.35, "cat": "battery", "cats": ["battery"], "items_html": "<li>Replace 9V Industrial Battery (qty 1) \u2014 $21.35</li>"}, {"n": 13, "lat": 29.559786612246, "lon": -95.66415670784, "address": "8842 Saratoga Dr", "unik": "Unik- 8842 Saratoga Dr.", "brief": "9V battery, rotor repair", "cost": 51.78, "cat": "rotor", "cats": ["battery", "rotor"], "items_html": "<li>Replace 9V Industrial Battery (qty 1) \u2014 $21.35</li><li>Repair Low Rotor Head (qty 1) \u2014 $30.43</li>"}, {"n": 14, "lat": 29.55599073683, "lon": -95.664962868146, "address": "1702 Bluebeard Ct", "unik": "Unik#158- 1702 Bluebeard Ct.", "brief": "nozzle", "cost": 12.82, "cat": "nozzle", "cats": ["nozzle"], "items_html": "<li>Replace Spray Nozzle(s) (qty 1) \u2014 $12.82</li>"}, {"n": 15, "lat": 29.546324907401, "lon": -95.65932027111, "address": "1503 Fairview Dr", "unik": "Unik- 1503 Fairview Dr.", "brief": "nozzle x2", "cost": 25.64, "cat": "nozzle", "cats": ["nozzle"], "items_html": "<li>Replace Spray Nozzle(s) (qty 2) \u2014 $25.64</li>"}, {"n": 16, "lat": 29.555125747156, "lon": -95.665443875452, "address": "1703 Garden Home Dr", "unik": "Unik#157- 1703 Garden Home Dr.", "brief": "nozzle", "cost": 12.82, "cat": "nozzle", "cats": ["nozzle"], "items_html": "<li>Replace Spray Nozzle(s) (qty 1) \u2014 $12.82</li>"}, {"n": 17, "lat": 29.555125747156, "lon": -95.665443875452, "address": "1703 Garden Home Dr", "unik": "Unik#157- 1703 Garden Home Dr.", "brief": "9V battery", "cost": 21.35, "cat": "battery", "cats": ["battery"], "items_html": "<li>Replace 9V Industrial Battery (qty 1) \u2014 $21.35</li>"}, {"n": 18, "lat": 29.547738511784, "lon": -95.660369159616, "address": "1635 Fairview Dr", "unik": "Unik- 1635 Fairview Dr.", "brief": "9V battery", "cost": 21.35, "cat": "battery", "cats": ["battery"], "items_html": "<li>Replace 9V Industrial Battery (qty 1) \u2014 $21.35</li>"}, {"n": 19, "lat": 29.553943290543, "lon": -95.655582948665, "address": "2330 Summer Wind Dr", "unik": "Unik#118- 2330 Summer Wind Dr.", "brief": "nozzle, 1\" valve replace", "cost": 470.15, "cat": "valve", "cats": ["nozzle", "valve"], "items_html": "<li>Replace Spray Nozzle(s) (qty 1) \u2014 $12.82</li><li>Replace 1 Inch Valve (qty 1) \u2014 $457.33</li>"}, {"n": 20, "lat": 29.547518279112, "lon": -95.662498792599, "address": "1507 Leaf Springs Ct", "unik": "Unik#105- 1507 Leaf Springs Ct.", "brief": "Hunter node controller", "cost": 479.22, "cat": "controller", "cats": ["controller"], "items_html": "<li>Replace - 2-STAT HUNTER NODE BATTERY OPERATED CONTROLLER (qty 1) \u2014 $479.22</li>"}, {"n": 21, "lat": 29.558317092389, "lon": -95.667817339635, "address": "8711 Chipping Rock", "unik": "Unik#179- 8711 Chipping Rock", "brief": "rotor repair", "cost": 30.43, "cat": "rotor", "cats": ["rotor"], "items_html": "<li>Repair Low Rotor Head (qty 1) \u2014 $30.43</li>"}, {"n": 22, "lat": 29.557069210266, "lon": -95.669532053243, "address": "8507 Chipping Rock", "unik": "Unik#182- 8507 Chipping Rock", "brief": "nozzle", "cost": 12.82, "cat": "nozzle", "cats": ["nozzle"], "items_html": "<li>Replace Spray Nozzle(s) (qty 1) \u2014 $12.82</li>"}, {"n": 23, "lat": 29.548073810126, "lon": -95.663195054278, "address": "1530 Bent Trail Ct", "unik": "Unik#106- 1530 Bent Trail Ct.", "brief": "9V battery, 4\" sprayhead", "cost": 64.17, "cat": "sprayhead", "cats": ["battery", "sprayhead"], "items_html": "<li>Replace 9V Industrial Battery (qty 1) \u2014 $21.35</li><li>Replace 4 Inch Sprayhead (qty 1) \u2014 $42.82</li>"}, {"n": 24, "lat": 29.556580538439, "lon": -95.668731883929, "address": "8502 Hillsboro Pl", "unik": "Unik#188- 8502 Hillsboro Pl.", "brief": "9V battery, nozzle x2", "cost": 46.99, "cat": "nozzle", "cats": ["battery", "nozzle"], "items_html": "<li>Replace 9V Industrial Battery (qty 1) \u2014 $21.35</li><li>Replace Spray Nozzle(s) (qty 2) \u2014 $25.64</li>"}, {"n": 25, "lat": 29.556736669892, "lon": -95.66904770876, "address": "8518 Chipping Rock", "unik": "Unik#181- 8518 Chipping Rock", "brief": "rotor replace", "cost": 65.84, "cat": "rotor", "cats": ["rotor"], "items_html": "<li>Replace Rotor (Standard) (qty 1) \u2014 $65.84</li>"}, {"n": 26, "lat": 29.545142304835, "lon": -95.660809734754, "address": "1642 Brookstone Ln", "unik": "Unik#103- 1642 Brookstone Ln.", "brief": "9V battery", "cost": 21.35, "cat": "battery", "cats": ["battery"], "items_html": "<li>Replace 9V Industrial Battery (qty 1) \u2014 $21.35</li>"}, {"n": 27, "lat": 29.555051264629, "lon": -95.669853563281, "address": "8314 Forest Gate Dr", "unik": "Unik- 8314 Forest Gate Dr.", "brief": "9V battery", "cost": 21.35, "cat": "battery", "cats": ["battery"], "items_html": "<li>Replace 9V Industrial Battery (qty 1) \u2014 $21.35</li>"}, {"n": 28, "lat": 29.5554381973, "lon": -95.655613992747, "address": "8126 Buffalo Springs Ct", "unik": "Unik- 8126 Buffalo Springs Ct.", "brief": "4\" sprayhead", "cost": 42.82, "cat": "sprayhead", "cats": ["sprayhead"], "items_html": "<li>Replace 4 Inch Sprayhead (qty 1) \u2014 $42.82</li>"}, {"n": 29, "lat": 29.552351663927, "lon": -95.670882722872, "address": "7719 Old Tree Ct", "unik": "Unik#74- 7719 Old Tree Ct.", "brief": "1\" valve replace", "cost": 457.33, "cat": "valve", "cats": ["valve"], "items_html": "<li>Replace 1 Inch Valve (qty 1) \u2014 $457.33</li>"}, {"n": 30, "lat": 29.543023626867, "lon": -95.664139825652, "address": "1403 Stone Canyon Dr", "unik": "Unik#100- 1403 Stone Canyon Dr.", "brief": "9V battery", "cost": 21.35, "cat": "battery", "cats": ["battery"], "items_html": "<li>Replace 9V Industrial Battery (qty 1) \u2014 $21.35</li>"}, {"n": 31, "lat": 29.551697582456, "lon": -95.671751505575, "address": "1603 Tuscany Place Dr", "unik": "Unik#75- 1603 Tuscany Place Dr.", "brief": "9V battery", "cost": 21.35, "cat": "battery", "cats": ["battery"], "items_html": "<li>Replace 9V Industrial Battery (qty 1) \u2014 $21.35</li>"}, {"n": 32, "lat": 29.55090119718, "lon": -95.670151884961, "address": "1611 Turning Leaf Co", "unik": "Unik#76- 1611 Turning Leaf Co.", "brief": "4\" sprayhead", "cost": 42.82, "cat": "sprayhead", "cats": ["sprayhead"], "items_html": "<li>Replace 4 Inch Sprayhead (qty 1) \u2014 $42.82</li>"}, {"n": 33, "lat": 29.545102024241, "lon": -95.664031084072, "address": "1423 Shady Valley Dr", "unik": "Unik- 1423 Shady Valley Dr.", "brief": "nozzle", "cost": 12.82, "cat": "nozzle", "cats": ["nozzle"], "items_html": "<li>Replace Spray Nozzle(s) (qty 1) \u2014 $12.82</li>"}, {"n": 34, "lat": 29.549904901996, "lon": -95.668314824223, "address": "1623 Wood Song Ct", "unik": "Unik#78- 1623 Wood Song Ct.", "brief": "9V battery", "cost": 21.35, "cat": "battery", "cats": ["battery"], "items_html": "<li>Replace 9V Industrial Battery (qty 1) \u2014 $21.35</li>"}, {"n": 35, "lat": 29.546478291514, "lon": -95.665526945714, "address": "8311 Big Bend Dr", "unik": "Unik#98- 8311 Big Bend Dr.", "brief": "Hunter node controller", "cost": 368.49, "cat": "controller", "cats": ["controller"], "items_html": "<li>Replace - 1-STAT HUNTER NODE BATTERY OPERATED CONTROLLER (qty 1) \u2014 $368.49</li>"}, {"n": 36, "lat": 29.549449151773, "lon": -95.668214097545, "address": "7926 Silent Forest Dr", "unik": "Unik- 7926 Silent Forest Dr.", "brief": "9V battery", "cost": 21.35, "cat": "battery", "cats": ["battery"], "items_html": "<li>Replace 9V Industrial Battery (qty 1) \u2014 $21.35</li>"}, {"n": 37, "lat": 29.551221775326, "lon": -95.666584840084, "address": "7834 Long Shadows Dr", "unik": "Unik#153- 7834 Long Shadows Dr.", "brief": "9V battery, 4\" sprayhead", "cost": 64.17, "cat": "sprayhead", "cats": ["battery", "sprayhead"], "items_html": "<li>Replace 9V Industrial Battery (qty 1) \u2014 $21.35</li><li>Replace 4 Inch Sprayhead (qty 1) \u2014 $42.82</li>"}, {"n": 38, "lat": 29.552037604129, "lon": -95.660043833655, "address": "8002 Hollow Oak Ct", "unik": "Unik- 8002 Hollow Oak Ct", "brief": "4\" sprayhead", "cost": 42.82, "cat": "sprayhead", "cats": ["sprayhead"], "items_html": "<li>Replace 4 Inch Sprayhead (qty 1) \u2014 $42.82</li>"}, {"n": 39, "lat": 29.546347157651, "lon": -95.663911742439, "address": "8431 Big Bend Dr", "unik": "Unik#97- 8431 Big Bend Dr.", "brief": "PVB bonnet/poppet kit", "cost": 142.86, "cat": "backflow", "cats": ["backflow"], "items_html": "<li>Febco PVB Bonnet/Poppet Kit 1/2 in. - 3/4 in (qty 1) \u2014 $142.86</li>"}, {"n": 40, "lat": 29.553114595603, "lon": -95.661808639959, "address": "7939 Chianti Ct", "unik": "Unik#143- 7939 Chianti Ct.", "brief": "9V battery", "cost": 21.35, "cat": "battery", "cats": ["battery"], "items_html": "<li>Replace 9V Industrial Battery (qty 1) \u2014 $21.35</li>"}, {"n": 41, "lat": 29.554198846402, "lon": -95.66350328729, "address": "1602 Summer Rain Dr", "unik": "Unik#140- 1602 Summer Rain Dr.", "brief": "4\" sprayhead", "cost": 42.82, "cat": "sprayhead", "cats": ["sprayhead"], "items_html": "<li>Replace 4 Inch Sprayhead (qty 1) \u2014 $42.82</li>"}, {"n": 42, "lat": 29.541767433718, "lon": -95.672883689455, "address": "8006 Summer Brook Ct", "unik": "Unik#51- 8006 Summer Brook Ct.", "brief": "1\" valve replace", "cost": 457.33, "cat": "valve", "cats": ["valve"], "items_html": "<li>Replace 1 Inch Valve (qty 1) \u2014 $457.33</li>"}, {"n": 43, "lat": 29.550296869272, "lon": -95.678544343016, "address": "1531 Pecan Trace Ct", "unik": "Unik- 1531 Pecan Trace Ct.", "brief": "backflow insulation", "cost": 67.32, "cat": "backflow", "cats": ["backflow"], "items_html": "<li>Insulation Backflow Pipe(s) (qty 1) \u2014 $67.32</li>"}, {"n": 44, "lat": 29.55450588841, "lon": -95.664083007715, "address": "1623 Summer Rain Dr", "unik": "Unik#138- 1623 Summer Rain Dr.", "brief": "9V battery", "cost": 21.35, "cat": "battery", "cats": ["battery"], "items_html": "<li>Replace 9V Industrial Battery (qty 1) \u2014 $21.35</li>"}, {"n": 45, "lat": 29.554959383387, "lon": -95.662986622744, "address": "1602 Forest Trace Dr", "unik": "Unik#137- 1602 Forest Trace Dr.", "brief": "nozzle", "cost": 12.82, "cat": "nozzle", "cats": ["nozzle"], "items_html": "<li>Replace Spray Nozzle(s) (qty 1) \u2014 $12.82</li>"}, {"n": 46, "lat": 29.556489563269, "lon": -95.66369913452, "address": "8603 Magnolia Forest Dr", "unik": "Unik- 8603 Magnolia Forest Dr.", "brief": "nozzle", "cost": 12.82, "cat": "nozzle", "cats": ["nozzle"], "items_html": "<li>Replace Spray Nozzle(s) (qty 1) \u2014 $12.82</li>"}, {"n": 47, "lat": 29.554651138299, "lon": -95.66212811569, "address": "2203 Greenhaven Dr", "unik": "Unik#145- 2203 Greenhaven Dr.", "brief": "9V battery x2, 4\" sprayhead", "cost": 127.78999999999999, "cat": "sprayhead", "cats": ["battery", "sprayhead"], "items_html": "<li>Replace 9V Industrial Battery (qty 2) \u2014 $42.13</li><li>Replace 4 Inch Sprayhead (qty 2) \u2014 $85.66</li>"}, {"n": 48, "lat": 29.554070809135, "lon": -95.66146668035, "address": "7935 Woodcrest Ct", "unik": "Unik- 7935 Woodcrest Ct.", "brief": "1\" valve replace", "cost": 457.33, "cat": "valve", "cats": ["valve"], "items_html": "<li>Replace 1 Inch Valve (qty 1) \u2014 $457.33</li>"}, {"n": 49, "lat": 29.554808147465, "lon": -95.661167986637, "address": "7938 Emerald Haven Dr", "unik": "Unik#146- 7938 Emerald Haven Dr.", "brief": "9V battery, 4\" sprayhead", "cost": 107.00999999999999, "cat": "sprayhead", "cats": ["battery", "sprayhead"], "items_html": "<li>Replace 9V Industrial Battery (qty 1) \u2014 $21.35</li><li>Replace 4 Inch Sprayhead (qty 2) \u2014 $85.66</li>"}, {"n": 50, "lat": 29.554929085895, "lon": -95.659604330971, "address": "2302 Haven Manor Ct", "unik": "Unik#147- 2302 Haven Manor Ct.", "brief": "4\" sprayhead", "cost": 42.82, "cat": "sprayhead", "cats": ["sprayhead"], "items_html": "<li>Replace 4 Inch Sprayhead (qty 1) \u2014 $42.82</li>"}, {"n": 51, "lat": 29.555173770429, "lon": -95.659598976228, "address": "2323 Haven Manor Ct", "unik": "Unik#148- 2323 Haven Manor Ct.", "brief": "9V battery", "cost": 21.35, "cat": "battery", "cats": ["battery"], "items_html": "<li>Replace 9V Industrial Battery (qty 1) \u2014 $21.35</li>"}, {"n": 52, "lat": 29.555727036413, "lon": -95.660516746215, "address": "2315 Legend Woods Ct", "unik": "Unik- 2315 Legend Woods Ct.", "brief": "4\" sprayhead", "cost": 42.82, "cat": "sprayhead", "cats": ["sprayhead"], "items_html": "<li>Replace 4 Inch Sprayhead (qty 1) \u2014 $42.82</li>"}, {"n": 53, "lat": 29.559821088563, "lon": -95.660765145687, "address": "8702 Rippling Water Dr", "unik": "Unik#132- 8702 Rippling Water Dr.", "brief": "4\" sprayhead", "cost": 42.82, "cat": "sprayhead", "cats": ["sprayhead"], "items_html": "<li>Replace 4 Inch Sprayhead (qty 1) \u2014 $42.82</li>"}, {"n": 54, "lat": 29.558786408507, "lon": -95.658510109662, "address": "1811 Rippling Water Ct", "unik": "Unik#131- 1811 Rippling Water Ct.", "brief": "1\" valve replace", "cost": 457.33, "cat": "valve", "cats": ["valve"], "items_html": "<li>Replace 1 Inch Valve (qty 1) \u2014 $457.33</li>"}, {"n": 55, "lat": 29.559940207675, "lon": -95.659227822412, "address": "8906 Four Leaf Dr", "unik": "Unik#130- 8906 Four Leaf Dr.", "brief": "9V battery x2", "cost": 42.13, "cat": "battery", "cats": ["battery"], "items_html": "<li>Replace 9V Industrial Battery (qty 2) \u2014 $42.13</li>"}, {"n": 56, "lat": 29.559517354002, "lon": -95.657408720436, "address": "1914 Shadow Lake Dr", "unik": "Unik- 1914 Shadow Lake Dr.", "brief": "1\" valve replace", "cost": 457.33, "cat": "valve", "cats": ["valve"], "items_html": "<li>Replace 1 Inch Valve (qty 1) \u2014 $457.33</li>"}, {"n": 57, "lat": 29.559606136695, "lon": -95.656564678194, "address": "1927 Lavender Field Dr", "unik": "Unik#128- 1927 Lavender Field Dr.", "brief": "9V battery", "cost": 21.35, "cat": "battery", "cats": ["battery"], "items_html": "<li>Replace 9V Industrial Battery (qty 1) \u2014 $21.35</li>"}, {"n": 58, "lat": 29.558702460606, "lon": -95.653885450289, "address": "1902 Boulder Oaks Ln", "unik": "Unik- 1902 Boulder Oaks Ln.", "brief": "4\" sprayhead", "cost": 42.82, "cat": "sprayhead", "cats": ["sprayhead"], "items_html": "<li>Replace 4 Inch Sprayhead (qty 1) \u2014 $42.82</li>"}, {"n": 59, "lat": 29.557563998604, "lon": -95.655468295449, "address": "1802 Rockwall Ct", "unik": "Unik#123- 1802 Rockwall Ct.", "brief": "4\" sprayhead", "cost": 42.82, "cat": "sprayhead", "cats": ["sprayhead"], "items_html": "<li>Replace 4 Inch Sprayhead (qty 1) \u2014 $42.82</li>"}, {"n": 60, "lat": 29.557342438944, "lon": -95.654545308283, "address": "1802 Stoneleigh Ct", "unik": "Unik#125- 1802 Stoneleigh Ct..", "brief": "4\" sprayhead", "cost": 42.82, "cat": "sprayhead", "cats": ["sprayhead"], "items_html": "<li>Replace 4 Inch Sprayhead (qty 1) \u2014 $42.82</li>"}, {"n": 61, "lat": 29.557410996404, "lon": -95.654505119425, "address": "1818 Stoneleigh Ct", "unik": "Unik- 1818 Stoneleigh Ct.", "brief": "4\" sprayhead", "cost": 42.82, "cat": "sprayhead", "cats": ["sprayhead"], "items_html": "<li>Replace 4 Inch Sprayhead (qty 1) \u2014 $42.82</li>"}, {"n": 62, "lat": 29.546527791221, "lon": -95.666193385697, "address": "1511 Old Trail Ct", "unik": "Unik#99- 1511 Old Trail Ct.", "brief": "9V battery", "cost": 21.35, "cat": "battery", "cats": ["battery"], "items_html": "<li>Replace 9V Industrial Battery (qty 1) \u2014 $21.35</li>"}, {"n": 63, "lat": 29.54557969087, "lon": -95.667579053371, "address": "1515 Hidden Terrace Dr", "unik": "Unik#81- 1515 Hidden Terrace Dr.", "brief": "4\" sprayhead", "cost": 42.82, "cat": "sprayhead", "cats": ["sprayhead"], "items_html": "<li>Replace 4 Inch Sprayhead (qty 1) \u2014 $42.82</li>"}, {"n": 64, "lat": 29.54705901544, "lon": -95.668220802256, "address": "1522 Summer Forest Dr", "unik": "Unik- 1522 Summer Forest Dr.", "brief": "9V battery x2", "cost": 42.13, "cat": "battery", "cats": ["battery"], "items_html": "<li>Replace 9V Industrial Battery (qty 2) \u2014 $42.13</li>"}, {"n": 65, "lat": 29.545914745025, "lon": -95.669116114284, "address": "1303 Summer Forest Dr", "unik": "Unik#84-1303 Summer Forest Dr..", "brief": "9V battery x2", "cost": 42.13, "cat": "battery", "cats": ["battery"], "items_html": "<li>Replace 9V Industrial Battery (qty 2) \u2014 $42.13</li>"}, {"n": 66, "lat": 29.545102282879, "lon": -95.667971952468, "address": "8003 Hidden Terrace Dr", "unik": "Unik - 8003 Hidden Terrace Dr", "brief": "9V battery", "cost": 21.35, "cat": "battery", "cats": ["battery"], "items_html": "<li>Replace 9V Industrial Battery (qty 1) \u2014 $21.35</li>"}, {"n": 67, "lat": 29.542666227369, "lon": -95.666871685915, "address": "1307 Summer Terrace Dr", "unik": "Unik#93- 1307 Summer Terrace Dr.", "brief": "Rain Bird/TBOS controller", "cost": 441.54, "cat": "controller", "cats": ["controller"], "items_html": "<li>Replace - 1-STAT Rain Bird Battery Operated Controller (Unik/TBOS) (qty 1) \u2014 $441.54</li>"}, {"n": 68, "lat": 29.544333563688, "lon": -95.669784109891, "address": "8003 Cross Trail Dr", "unik": "Unik#87- 8003 Cross Trail Dr.", "brief": "9V battery", "cost": 21.35, "cat": "battery", "cats": ["battery"], "items_html": "<li>Replace 9V Industrial Battery (qty 1) \u2014 $21.35</li>"}, {"n": 69, "lat": 29.542217199478, "lon": -95.67061981637, "address": "1351 Leigh Gardens Dr", "unik": "Unik#88- 1351 Leigh Gardens Dr.", "brief": "nozzle x2", "cost": 25.64, "cat": "nozzle", "cats": ["nozzle"], "items_html": "<li>Replace Spray Nozzle(s) (qty 2) \u2014 $25.64</li>"}, {"n": 70, "lat": 29.549853730258, "lon": -95.680744971825, "address": "1403 Old Elm Trl", "unik": "Unik#197- 1403 Old Elm Trl.", "brief": "9V battery", "cost": 21.35, "cat": "battery", "cats": ["battery"], "items_html": "<li>Replace 9V Industrial Battery (qty 1) \u2014 $21.35</li>"}, {"n": 71, "lat": 29.548266789435, "lon": -95.677847065704, "address": "1402 Fallwood Dr", "unik": "Unik#194- 1402 Fallwood Dr.", "brief": "9V battery", "cost": 21.35, "cat": "battery", "cats": ["battery"], "items_html": "<li>Replace 9V Industrial Battery (qty 1) \u2014 $21.35</li>"}, {"n": 72, "lat": 29.549904585152, "lon": -95.677708477747, "address": "1523 Fall Wood Dr", "unik": "Unik#193- 1523 Fall Wood Dr.", "brief": "Rain Bird/TBOS controller", "cost": 441.54, "cat": "controller", "cats": ["controller"], "items_html": "<li>Replace - 1-STAT Rain Bird Battery Operated Controller (Unik/TBOS) (qty 1) \u2014 $441.54</li>"}, {"n": 73, "lat": 29.550065289209, "lon": -95.675631653208, "address": "7739 Shady Way Dr", "unik": "Unik#192- 7739 Shady Way Dr.", "brief": "9V battery, pop-up head repair, backflow insulation", "cost": 119.1, "cat": "backflow", "cats": ["backflow", "battery", "popup"], "items_html": "<li>Replace 9V Industrial Battery (qty 1) \u2014 $21.35</li><li>Repair Tilted Pop-Up Head (qty 1) \u2014 $30.43</li><li>Insulation Backflow Pipe(s) (qty 1) \u2014 $67.32</li>"}, {"n": 74, "lat": 29.549425234335, "lon": -95.676343928829, "address": "7727 Green Path Ct", "unik": "Unik#191- 7727 Green Path Ct.", "brief": "pop-up head repair", "cost": 30.43, "cat": "popup", "cats": ["popup"], "items_html": "<li>Repair Tilted Pop-Up Head (qty 1) \u2014 $30.43</li>"}, {"n": 75, "lat": 29.551035962928, "lon": -95.68124471889, "address": "1539 Stone trail Dr", "unik": "Unik#198- 1539 Stone trail Dr.", "brief": "Rain Bird/TBOS controller", "cost": 441.54, "cat": "controller", "cats": ["controller"], "items_html": "<li>Replace - 1-STAT Rain Bird Battery Operated Controller (Unik/TBOS) (qty 1) \u2014 $441.54</li>"}, {"n": 76, "lat": 29.5517070614, "lon": -95.68297791291, "address": "1531Moon shadow Ct", "unik": "Unik- 1531Moon shadow Ct.", "brief": "9V battery", "cost": 21.35, "cat": "battery", "cats": ["battery"], "items_html": "<li>Replace 9V Industrial Battery (qty 1) \u2014 $21.35</li>"}, {"n": 77, "lat": 29.551263765814, "lon": -95.683403653777, "address": "7202 Fireside Ct", "unik": "Unik#201- 7202 Fireside Ct.", "brief": "backflow insulation", "cost": 67.32, "cat": "backflow", "cats": ["backflow"], "items_html": "<li>Insulation Backflow Pipe(s) (qty 1) \u2014 $67.32</li>"}, {"n": 78, "lat": 29.552095528956, "lon": -95.68386199207, "address": "1522 Timbertrail Dr", "unik": "Unik#204- 1522 Timbertrail Dr.", "brief": "9V battery x2", "cost": 42.13, "cat": "battery", "cats": ["battery"], "items_html": "<li>Replace 9V Industrial Battery (qty 2) \u2014 $42.13</li>"}, {"n": 79, "lat": 29.549711437505, "lon": -95.695537512812, "address": "1111 Ferndale Ct", "unik": "Unik#3- 1111 Ferndale Ct.", "brief": "9V battery", "cost": 21.35, "cat": "battery", "cats": ["battery"], "items_html": "<li>Replace 9V Industrial Battery (qty 1) \u2014 $21.35</li>"}, {"n": 80, "lat": 29.549444850587, "lon": -95.691522860569, "address": "6830 Flowermound Dr", "unik": "Unik- 6830 Flowermound Dr", "brief": "9V battery x2", "cost": 42.13, "cat": "battery", "cats": ["battery"], "items_html": "<li>Replace 9V Industrial Battery (qty 2) \u2014 $42.13</li>"}, {"n": 81, "lat": 29.550116575168, "lon": -95.688417703942, "address": "1218 Springwood Dr", "unik": "Unik#15- 1218 Springwood Dr.", "brief": "nozzle", "cost": 12.82, "cat": "nozzle", "cats": ["nozzle"], "items_html": "<li>Replace Spray Nozzle(s) (qty 1) \u2014 $12.82</li>"}, {"n": 82, "lat": 29.548845664062, "lon": -95.690269649659, "address": "1106 Pecan crest Ct", "unik": "Unik#12- 1106 Pecan crest Ct.", "brief": "Rain Bird/TBOS controller", "cost": 441.54, "cat": "controller", "cats": ["controller"], "items_html": "<li>Replace - 1-STAT Rain Bird Battery Operated Controller (Unik/TBOS) (qty 1) \u2014 $441.54</li>"}, {"n": 83, "lat": 29.545101359617, "lon": -95.693023714064, "address": "6930 Spring Crest Dr", "unik": "Unik#11- 6930 Spring Crest Dr.", "brief": "Rain Bird/TBOS controller, backflow insulation", "cost": 508.86, "cat": "controller", "cats": ["backflow", "controller"], "items_html": "<li>Replace - 1-STAT Rain Bird Battery Operated Controller (Unik/TBOS) (qty 1) \u2014 $441.54</li><li>Insulation Backflow Pipe(s) (qty 1) \u2014 $67.32</li>"}, {"n": 84, "lat": 29.547176811009, "lon": -95.691804446397, "address": "6810 Knoll Forest Dr", "unik": "Unik#10- 6810 Knoll Forest Dr.", "brief": "9V battery, PVB bonnet/poppet kit", "cost": 164.21, "cat": "backflow", "cats": ["backflow", "battery"], "items_html": "<li>Replace 9V Industrial Battery (qty 1) \u2014 $21.35</li><li>Febco PVB Bonnet/Poppet Kit 1/2 in. - 3/4 in (qty 1) \u2014 $142.86</li>"}];
+const colors = {"battery": "#3b82f6", "nozzle": "#22c55e", "sprayhead": "#84cc16", "rotor": "#06b6d4", "popup": "#14b8a6", "valve": "#f97316", "mainline": "#dc2626", "lateral": "#ef4444", "controller": "#a855f7", "backflow": "#eab308", "other": "#94a3b8"};
+const labels = {"battery": "Battery (9V)", "nozzle": "Spray nozzle", "sprayhead": "Sprayhead (4\"/6\")", "rotor": "Rotor head", "popup": "Pop-up head", "valve": "1\" valve", "mainline": "Main line repair", "lateral": "Lateral line repair", "controller": "Controller swap", "backflow": "Backflow (PVB/kit/insul.)", "other": "Other"};
+const summary = [{"key": "battery", "label": "Battery (9V)", "color": "#3b82f6", "sites": 35, "units": 41, "cost": 871.93}, {"key": "nozzle", "label": "Spray nozzle", "color": "#22c55e", "sites": 12, "units": 15, "cost": 192.3}, {"key": "sprayhead", "label": "Sprayhead (4\"/6\")", "color": "#84cc16", "sites": 19, "units": 21, "cost": 911.55}, {"key": "rotor", "label": "Rotor head", "color": "#06b6d4", "sites": 3, "units": 3, "cost": 126.7}, {"key": "popup", "label": "Pop-up head", "color": "#14b8a6", "sites": 2, "units": 2, "cost": 60.86}, {"key": "valve", "label": "1\" valve", "color": "#f97316", "sites": 6, "units": 6, "cost": 2743.98}, {"key": "mainline", "label": "Main line repair", "color": "#dc2626", "sites": 2, "units": 2, "cost": 788.08}, {"key": "lateral", "label": "Lateral line repair", "color": "#ef4444", "sites": 1, "units": 1, "cost": 215.94}, {"key": "controller", "label": "Controller swap", "color": "#a855f7", "sites": 9, "units": 9, "cost": 3792.39}, {"key": "backflow", "label": "Backflow (PVB/kit/insul.)", "color": "#eab308", "sites": 8, "units": 8, "cost": 933.57}];
+const itemsList = [{"name": "1\" valve replace", "sites": 6, "units": 6.0, "cost": 2743.98}, {"name": "Rain Bird/TBOS controller", "sites": 5, "units": 5.0, "cost": 2207.7000000000003}, {"name": "Hunter node controller", "sites": 4, "units": 4.0, "cost": 1584.69}, {"name": "4\" sprayhead", "sites": 18, "units": 20.0, "cost": 856.4400000000004}, {"name": "main line repair", "sites": 2, "units": 2.0, "cost": 788.08}, {"name": "9V battery", "sites": 29, "units": 29.0, "cost": 619.1500000000003}, {"name": "PVB bonnet/poppet kit", "sites": 3, "units": 3.0, "cost": 428.58000000000004}, {"name": "backflow insulation", "sites": 4, "units": 4.0, "cost": 269.28}, {"name": "9V battery x2", "sites": 6, "units": 12.0, "cost": 252.78}, {"name": "backflow kit", "sites": 1, "units": 1.0, "cost": 235.71}, {"name": "lateral line repair", "sites": 1, "units": 1.0, "cost": 215.94}, {"name": "nozzle", "sites": 9, "units": 9.0, "cost": 115.37999999999997}, {"name": "nozzle x2", "sites": 3, "units": 6.0, "cost": 76.92}, {"name": "rotor replace", "sites": 1, "units": 1.0, "cost": 65.84}, {"name": "rotor repair", "sites": 2, "units": 2.0, "cost": 60.86}, {"name": "pop-up head repair", "sites": 2, "units": 2.0, "cost": 60.86}, {"name": "6\" sprayhead", "sites": 1, "units": 1.0, "cost": 55.11}];
+
+const map = L.map('map').setView([29.553, -95.668], 14);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '© OpenStreetMap', maxZoom: 19
+}).addTo(map);
+
+const cluster = L.markerClusterGroup({ maxClusterRadius: 35, disableClusteringAtZoom: 17 });
+const markers = {};
+
+function makeIcon(n, color) {
+  return L.divIcon({
+    className: 'num-icon',
+    html: `<div style="background:${color};width:100%;height:100%;border-radius:50%;line-height:22px;">${n}</div>`,
+    iconSize: [26, 26],
+    iconAnchor: [13, 13]
+  });
+}
+
+const activeCats = new Set(Object.keys(colors));
+
+function rebuild(filterText='') {
+  cluster.clearLayers();
+  const f = filterText.toLowerCase();
+  const list = document.getElementById('list');
+  list.innerHTML = '';
+  let count = 0, total = 0;
+  data.forEach(d => {
+    const visible = activeCats.has(d.cat) || d.cats.some(c => activeCats.has(c));
+    if (!visible) return;
+    if (f && !(d.address.toLowerCase().includes(f) || d.brief.toLowerCase().includes(f))) return;
+    count++; total += d.cost;
+    const color = colors[d.cat] || '#94a3b8';
+    const m = L.marker([d.lat, d.lon], { icon: makeIcon(d.n, color) });
+    const popup = `<h3>#${d.n} — ${d.address}</h3>
+      <div style="color:#666;font-size:11px;">${d.unik}</div>
+      <div><b>Work:</b> ${d.brief}</div>
+      <ul>${d.items_html}</ul>
+      <div class="cost">$${d.cost.toFixed(2)}</div>`;
+    m.bindPopup(popup);
+    cluster.addLayer(m);
+    markers[d.n] = m;
+
+    const div = document.createElement('div');
+    div.className = 'item';
+    div.innerHTML = `<span class="cost">$${d.cost.toFixed(0)}</span>
+      <div><span class="num" style="background:${color}">${d.n}</span><span class="addr">${d.address}</span></div>
+      <div class="work">${d.brief}</div>`;
+    div.onclick = () => { map.setView([d.lat, d.lon], 18); markers[d.n].openPopup(); };
+    list.appendChild(div);
+  });
+  document.getElementById('cnt').textContent = count;
+  document.getElementById('ttl').textContent = '$' + total.toLocaleString(undefined,{maximumFractionDigits:0});
+}
+
+map.addLayer(cluster);
+
+// Initial render and fit
+rebuild();
+const bounds = L.latLngBounds(data.map(d => [d.lat, d.lon]));
+map.fitBounds(bounds, { padding: [30, 30] });
+
+document.getElementById('filter').oninput = e => rebuild(e.target.value);
+
+// Legend
+const legendEl = document.getElementById('legend');
+summary.forEach(s => {
+  const li = document.createElement('li');
+  li.dataset.cat = s.key;
+  li.innerHTML = `<span class="dot" style="background:${s.color}"></span>
+    <span class="lab">${s.label}</span>
+    <span class="ct">${s.sites} sites</span>
+    <span class="cs">$${s.cost.toLocaleString(undefined,{maximumFractionDigits:0})}</span>`;
+  li.onclick = () => {
+    if (activeCats.has(s.key)) activeCats.delete(s.key); else activeCats.add(s.key);
+    li.classList.toggle('muted');
+    rebuild(document.getElementById('filter').value);
+  };
+  legendEl.appendChild(li);
+});
+
+// Items table
+const itTbl = document.getElementById('items');
+itemsList.slice(0, 12).forEach(it => {
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td>${it.name}</td><td class="q">${it.units % 1 === 0 ? it.units : it.units.toFixed(1)}</td>
+    <td class="r">$${it.cost.toLocaleString(undefined,{maximumFractionDigits:0})}</td>`;
+  itTbl.appendChild(tr);
+});
+</script>
+</body>
+</html>
